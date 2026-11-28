@@ -95,6 +95,7 @@ export default function ChatConversationPage() {
       time: hour,
     });
     if (res.success) {
+      window.fbq?.("track", "Lead");
       setBookingMsg(`Reserva solicitada: ${day} · ${hour} · ${meetingType}`);
       setMsgs((prev) => [
         ...prev,
