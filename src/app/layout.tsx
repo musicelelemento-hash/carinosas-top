@@ -127,6 +127,7 @@ export const metadata: Metadata = {
 import MobileBottomNav from "@/components/MobileBottomNav";
 import { ToastLogicProvider } from "@/components/ui/useToast";
 import { ToastArea } from "@/components/ui/ToastArea";
+import MetaPixel from "@/components/MetaPixel";
 
 export default function RootLayout({
   children,
@@ -184,6 +185,7 @@ export default function RootLayout({
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
+        <MetaPixel />
       </head>
       <body
         className={`${montserrat.variable} ${playfair.variable} ${alexBrush.variable} ${jetbrainsMono.variable} antialiased bg-[#08080B] text-white selection:bg-brand-gold selection:text-brand-black pb-24 md:pb-0`}

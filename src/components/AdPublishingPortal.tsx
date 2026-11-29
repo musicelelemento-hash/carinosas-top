@@ -252,6 +252,7 @@ export default function AdPublishingPortal() {
         localStorage.setItem("model_authenticated", "true");
         localStorage.setItem("model_name", formData.name || "Musa VIP");
         window.dispatchEvent(new CustomEvent("model_session_updated"));
+        window.fbq?.("track", "CompleteRegistration");
       }
 
       sound.playGoldChime();

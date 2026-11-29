@@ -314,6 +314,7 @@ export default function RegistrationAssistant() {
         localStorage.setItem("model_id", registrationResult.modelId);
         await supabase.auth.setSession({ access_token: createdAccessToken, refresh_token: createdRefreshToken });
       }
+      window.fbq?.("track", "CompleteRegistration");
       toast({
         type: "success",
         title: "Perfil registrado",

@@ -219,6 +219,10 @@ export default function VIPCheckoutModal({
         priceAmount: data.priceAmount,
         priceCurrency: data.priceCurrency,
       });
+      window.fbq?.("track", "InitiateCheckout", {
+        value: data.priceAmount,
+        currency: data.priceCurrency,
+      });
     } catch {
       setErrorMsg("Error de conexión. Intenta nuevamente.");
     } finally {
