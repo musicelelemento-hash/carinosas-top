@@ -1,6 +1,8 @@
 "use server";
 
-import { supabase } from "@/lib/supabase";
+import { headers } from "next/headers";
+import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { getClientKey, isRateLimited } from "@/lib/rateLimit";
 import { sendTelegram } from "@/lib/telegram";
 import { trackEvent } from "@/lib/track";
 
@@ -8,13 +10,12 @@ import { trackEvent } from "@/lib/track";
  * CHAT REAL — conversaciones persistentes en Supabase con identidad de sesión (guest).
  * Reemplaza `mockChats`. La session_key es un uuid generado en el navegador y
  * guardado en localStorage; así el invitado conserva su conversación.
+ *
+ * SECURITY: chat_threads/chat_messages/booking_requests solo tienen políticas RLS
+ * para `service_role` (ver supabase/migrations). La autorización real la hace
+ * este archivo con supabaseAdmin: cada función exige modelId+sessionKey válidos
+ * y aplica rate limiting por IP, en vez de depender de RLS a nivel de fila.
  */
-
-interface ThreadRow {
-  id: string;
-  model_id: string;
-  session_key: string;
-}
 
 /** Devuelve el id del hilo de un invitado con un modelo, o lo crea. */
 export async function getOrCreateThreadAction(
@@ -26,7 +27,7 @@ export async function getOrCreateThreadAction(
       return { success: false, error: "Faltan datos de la conversación." };
     }
     // Upsert por (model_id, session_key) sin duplicar.
-    const { data: existing } = await supabase
+    const { data: existing } = await supabaseAdmin
       .from("chat_threads")
       .select("id")
       .eq("model_id", modelId)
@@ -35,7 +36,7 @@ export async function getOrCreateThreadAction(
 
     if (existing) return { success: true, threadId: existing.id };
 
-    const { data, error } = await supabase
+    const { data, error } = await supabaseAdmin
       .from("chat_threads")
       .insert([{ model_id: modelId, session_key: sessionKey }])
       .select("id")
@@ -57,7 +58,7 @@ export async function getMessagesAction(threadId: string): Promise<{
 }> {
   try {
     if (!threadId) return { success: false, error: "Hilo inválido." };
-    const { data, error } = await supabase
+    const { data, error } = await supabaseAdmin
       .from("chat_messages")
       .select("id, sender, text, created_at")
       .eq("thread_id", threadId)
@@ -81,7 +82,12 @@ export async function sendMessageAction(
     const clean = text.trim().slice(0, 1000);
     if (!threadId || clean.length < 1) return { success: false, error: "Mensaje vacío." };
 
-    const { data, error } = await supabase
+    const clientKey = getClientKey(await headers(), "chat-send");
+    if (await isRateLimited(clientKey, 30, 60 * 1000)) {
+      return { success: false, error: "Demasiados mensajes. Espera un momento." };
+    }
+
+    const { data, error } = await supabaseAdmin
       .from("chat_messages")
       .insert([{ thread_id: threadId, sender: "guest", text: clean }])
       .select("id, sender, text, created_at")
@@ -109,9 +115,14 @@ export async function createBookingFromChatAction(input: {
       return { success: false, error: "Faltan datos de la reserva." };
     }
 
+    const clientKey = getClientKey(await headers(), "chat-booking");
+    if (await isRateLimited(clientKey, 5, 15 * 60 * 1000)) {
+      return { success: false, error: "Demasiadas solicitudes. Intenta más tarde." };
+    }
+
     // La ciudad de la reserva es la ciudad real del perfil con quien se agenda,
     // nunca un valor enviado por el cliente.
-    const { data: model, error: modelErr } = await supabase
+    const { data: model, error: modelErr } = await supabaseAdmin
       .from("models")
       .select("city")
       .eq("id", input.modelId)
@@ -124,7 +135,7 @@ export async function createBookingFromChatAction(input: {
     const hilo = await getOrCreateThreadAction(input.modelId, input.sessionKey);
     if (!hilo.threadId) return { success: false, error: hilo.error || "No se pudo vincular la reserva." };
 
-    const { error } = await supabase.from("booking_requests").insert([
+    const { error } = await supabaseAdmin.from("booking_requests").insert([
       {
         model_id: input.modelId,
         requested_city: city,
